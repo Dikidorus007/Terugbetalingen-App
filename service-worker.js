@@ -1,4 +1,4 @@
-const CACHE_NAME = "paynote-shell-v19";
+const CACHE_NAME = "paynote-shell-v33";
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./favicon.ico", "./paynote-logo.png"];
 
 self.addEventListener("install", event => {
@@ -43,13 +43,25 @@ self.addEventListener("push", event => {
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  const destination = new URL((event.notification.data && event.notification.data.url) || "./", self.registration.scope).href;
+  const scope = new URL(self.registration.scope);
+  let destination = scope;
+  try {
+    const url = new URL(event.notification.data?.url || "./", scope);
+    if (url.origin === scope.origin && url.pathname === scope.pathname) destination = url;
+  } catch {
+    // Keep the app's home page as fallback.
+  }
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then(windowClients => {
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(async windowClients => {
       for (const client of windowClients) {
-        if (client.url.startsWith(self.location.origin) && "focus" in client) return client.focus();
+        const url = new URL(client.url);
+        if (url.origin !== scope.origin || url.pathname !== scope.pathname) continue;
+        if (destination.searchParams.has("view")) {
+          client.postMessage({ type: "paynote-open-link", url: destination.href });
+        }
+        return client.focus();
       }
-      return clients.openWindow(destination);
+      return clients.openWindow(destination.href);
     })
   );
 });
