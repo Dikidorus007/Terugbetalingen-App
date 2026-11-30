@@ -374,6 +374,20 @@
     .status-badge.open { background: rgba(255, 59, 48, 0.12); color: var(--red); }
     .status-badge.pending { background: rgba(255, 149, 0, 0.15); color: var(--orange); }
     .receipt-btn { min-height: 30px !important; padding: 5px 8px; font-size: 12px; }
+    button.expense-report-btn { min-width:36px; min-height:36px !important; padding:4px; font-size:17px; color:var(--red); background:transparent; }
+    .expense-report-btn:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .expense-row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:5px; }
+    .expense-mobile-footer .expense-row-actions { justify-content:flex-end; margin-top:0; }
+    .expense-report-item { margin-bottom:10px; padding:12px; background:var(--surface-subtle); border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+    .expense-report-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .category-rule-row { display:grid; gap:8px; padding:12px; margin-bottom:8px; border:1px solid var(--line); border-radius:12px; background:var(--surface-subtle); }
+    .category-rule-row label { margin:0; }
+    .category-rule-row button { justify-self:start; }
+    .payment-qr-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    .payment-qr-image { display:block; width: min(250px, 100%); aspect-ratio:1; height:auto; margin:12px auto; image-rendering:pixelated; }
+    .payment-qr-image[hidden], #paymentQrButton[hidden] { display:none; }
+    .payment-qr-details { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 12px; }
+    .payment-qr-details dd { margin:0; overflow-wrap:anywhere; }
     .receipt-preview { display:none; margin-top:10px; align-items:center; gap:10px; padding:8px; background:var(--surface-subtle); border:1px solid var(--line); border-radius:10px; font-size:13px; }
     .receipt-preview.visible { display:flex; }
     .receipt-preview img { width:42px; height:42px; object-fit:cover; border-radius:7px; }
@@ -484,6 +498,8 @@
     .close { background: rgba(120, 120, 128, 0.12); color: var(--text); border-radius: 50%; width: 28px; height: 28px; padding: 0; font-size: 16px; }
 
     .user-bar { display: flex; align-items: center; gap: 12px; font-size: 14px; position: relative; }
+    .user-bar-actions { display:flex; align-items:center; gap:8px; flex:none; }
+    button.user-notifications-btn { display:grid; place-items:center; width:40px; min-height:40px; padding:0; border-radius:50%; font-size:17px; }
     .user-info-box { display: flex; flex-direction: column; align-items: flex-end; }
     .user-name { font-weight: 600; color: var(--text); }
     .user-balance { font-size: 12px; font-weight: 600; margin-top: 1px; }
@@ -717,8 +733,11 @@
         <span id="userNameDisplay" class="user-name"></span>
         <span id="userPrevMonthBalance" class="user-balance">Saldo deze maand: €0,00</span>
       </div>
-      <div id="avatarBtn" class="avatar-btn" onclick="toggleDropdown(event)">
-        <span id="avatarInitials">?</span>
+      <div class="user-bar-actions">
+        <button type="button" class="secondary user-notifications-btn" aria-label="Meldingen openen" title="Meldingen" onclick="openMyExpenseReports()"><span aria-hidden="true">🔔</span></button>
+        <div id="avatarBtn" class="avatar-btn" onclick="toggleDropdown(event)">
+          <span id="avatarInitials">?</span>
+        </div>
       </div>
 
       <div id="dropdownMenu" class="dropdown-menu">
@@ -745,6 +764,8 @@
     <button id="addExpenseBtn" onclick="openModal('expenseModal')">＋ Nieuwe kost</button>
     <button id="addCashBtn" class="secondary" onclick="openModal('cashModal')">＋ Cash boeken</button>
     <button id="addAccountBtn" class="secondary" style="display: none;" onclick="openModal('accountModal')">⚙️ Accountbeheer</button>
+    <button id="expenseReportsBtn" class="secondary" style="display:none;" onclick="openExpenseReports()">Gerapporteerde kosten</button>
+    <button id="expenseCategoriesBtn" class="secondary" style="display:none;" onclick="openCategorySettings()">Categoriebeheer</button>
     <button class="secondary" onclick="openModal('historyModal');renderHistory()">Historiek</button>
   </div>
 
@@ -842,6 +863,7 @@
       <button type="button" onclick="setSettingsCategory('display')">🎨 Weergave</button>
       <button type="button" onclick="setSettingsCategory('security')">🔐 Beveiliging</button>
       <button type="button" onclick="setSettingsCategory('profile')">👤 Profiel</button>
+      <button type="button" onclick="setSettingsCategory('payment')">💶 Terugbetalingen</button>
     </nav>
 
     <div id="settingsDisplay" data-settings-category="display" class="settings-section settings-category-section" style="border-top:none; padding-top:0;">
@@ -870,6 +892,15 @@
       <button class="full" type="button" onclick="saveProfileSettings()">Profiel opslaan</button>
     </div>
 
+    <div data-settings-category="payment" class="settings-section settings-category-section">
+      <form id="repaymentIbanForm">
+        <label for="repaymentIban">IBAN voor terugbetalingen</label>
+        <input id="repaymentIban" maxlength="42" autocapitalize="characters" spellcheck="false" autocomplete="off" placeholder="BE00 0000 0000 0000" disabled>
+        <p class="muted">Gebruik een IBAN uit de Europese Economische Ruimte. Laat het veld leeg en sla op om je IBAN te verwijderen.</p>
+        <button id="repaymentIbanSave" class="full" type="submit" disabled>IBAN opslaan</button>
+        <p id="repaymentIbanStatus" class="muted" role="status"></p>
+      </form>
+    </div>
     <div id="settingsPassword" data-settings-category="security" class="settings-section settings-category-section">
       <h3>Wachtwoord wijzigen</h3>
       <label for="newPasswordInput">Nieuw wachtwoord</label>
@@ -966,6 +997,9 @@
   <div class="modal-card small-modal">
     <div class="modal-head"><h2>👥 Contacten</h2><button class="close" onclick="closeModal('contactsModal')">×</button></div>
     <p class="muted" style="font-size:14px; line-height:1.45; margin-top:0;">Bewaar namen en rekeningnummers zodat je ze snel kunt gebruiken bij een nieuwe kost.</p>
+    <button class="secondary" type="button" onclick="shareContactLink()">Deel mijn contactlink</button>
+    <input id="myContactLink" aria-label="Mijn contactlink" hidden readonly>
+    <p id="contactLinkStatus" role="status" class="muted"></p>
     <form id="contactForm">
       <label for="contactName">Naam</label>
       <input id="contactName" required maxlength="80" placeholder="Bijv. Alex of Gezamenlijke rekening">
@@ -988,6 +1022,52 @@
   </div>
 </div>
 
+<div id="expenseCategoriesModal" class="modal" onclick="if(event.target===this)closeModal('expenseCategoriesModal')">
+  <div class="modal-card">
+    <div class="modal-head"><h2>Categoriebeheer</h2><button class="close" type="button" aria-label="Sluiten" onclick="closeModal('expenseCategoriesModal')">×</button></div>
+    <form id="categorySettingsForm">
+      <p class="muted" id="categorySettingsStatus" role="status"></p>
+      <fieldset id="categorySettingsFields" disabled style="border:0; padding:0; margin:0; min-width:0;">
+        <h3>Kostcategorieën</h3>
+        <p class="muted">Trefwoorden groeperen kosten automatisch. Scheid meerdere trefwoorden met komma’s.</p>
+        <div id="categoryEditorRows"></div>
+        <button type="button" class="secondary" onclick="addExpenseCategory()">Categorie toevoegen</button>
+        <h3>Herkende ticketnamen</h3>
+        <p class="muted">Koppel bijvoorbeeld AD OOSTMALLE aan Delhaize en kies de categorie.</p>
+        <div id="aliasEditorRows"></div>
+        <button type="button" class="secondary" onclick="addExpenseAlias()">Ticketnaam koppelen</button>
+        <button class="full" type="submit">Wijzigingen opslaan</button>
+      </fieldset>
+    </form>
+  </div>
+</div>
+<div id="expenseReportsModal" class="modal" onclick="if(event.target===this)closeModal('expenseReportsModal')">
+  <div class="modal-card">
+    <div class="modal-head"><h2>Gerapporteerde kosten</h2><button class="close" onclick="closeModal('expenseReportsModal')" aria-label="Sluiten">×</button></div>
+    <div id="expenseReportsList" aria-live="polite"></div>
+  </div>
+</div>
+<div id="myExpenseReportsModal" class="modal" onclick="if(event.target===this)closeModal('myExpenseReportsModal')">
+  <div class="modal-card">
+    <div class="modal-head"><h2 id="myExpenseReportsTitle">Mijn meldingen</h2><button class="close" onclick="closeModal('myExpenseReportsModal')" aria-label="Sluiten">×</button></div>
+    <p id="expenseReportAccount" class="muted" hidden></p>
+    <div class="expense-report-actions">
+      <button id="clearNotificationInbox" class="small secondary" type="button" onclick="clearNotificationInbox()" hidden>Meldingen wissen</button>
+    </div>
+    <p id="notificationInboxStatus" role="status" class="muted"></p>
+    <div id="myExpenseReportsList" aria-live="polite"></div>
+  </div>
+</div>
+<div id="paymentQrModal" class="modal" onclick="if(event.target===this)closeModal('paymentQrModal')">
+  <div class="modal-card small-modal">
+    <div class="modal-head"><h2>Betalen via QR</h2><button class="close" type="button" aria-label="Sluiten" onclick="closeModal('paymentQrModal')">×</button></div>
+    <p>Scan de code met een bankapp die SEPA-betaal-QR’s ondersteunt. Controleer de gegevens in je bankapp.</p>
+    <canvas id="paymentQrImage" class="payment-qr-image" role="img" aria-label="QR-code voor de overschrijving" hidden></canvas>
+    <p id="paymentQrStatus" class="muted" role="status"></p>
+    <dl id="paymentQrDetails" class="payment-qr-details"></dl>
+    <p class="muted">Na de overschrijving kun je de kosten handmatig markeren als betaald.</p>
+  </div>
+</div>
 <div id="receiptModal" class="modal" onclick="if(event.target===this)closeModal('receiptModal')">
   <div class="modal-card small-modal">
     <div class="modal-head"><h2>Kassaticket</h2><button class="close" onclick="closeModal('receiptModal')">×</button></div>
@@ -1052,6 +1132,14 @@ let userRole = 'user';
 let adminViewEnabled = true;
 let activeSettingsCategory = 'overview';
 let activeTab = 'open';
+let myExpenseReports = [];
+let expenseReportRequest = 0;
+let expenseReportWindowRequest = 0;
+let showOwnReportWindow = false;
+let notificationInboxCutoff = null;
+let clearingNotificationInbox = false;
+let queuedPayNoteLink = window.location.href;
+let payNoteSessionReady = false;
 let selectedExpenses = new Set();
 let isInitialLoad = true;
 let themePreference = "system";
@@ -1245,6 +1333,7 @@ function startExpensesRealtime() {
       scheduleRealtimeRefresh();
     })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "expenses" }, scheduleRealtimeRefresh)
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "expenses" }, scheduleRealtimeRefresh)
     .subscribe(status => {
       if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
         console.warn("Realtime-updates voor kosten zijn tijdelijk niet beschikbaar.");
@@ -1255,6 +1344,29 @@ function startExpensesRealtime() {
     .channel(`cash-${currentUserId}`)
     .on("postgres_changes", { event: "*", schema: "public", table: "cash_transactions" }, scheduleRealtimeRefresh)
     .on("postgres_changes", { event: "*", schema: "public", table: "cash_accounts" }, scheduleRealtimeRefresh)
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "expense_category_settings" }, ({ new: record }) => {
+      acceptExpenseCategorySettings(record);
+      if (!activeCashAccount()) renderExpenses();
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "expense_activity" }, ({ new: activity }) => {
+      if (activity.recipient_email !== currentUserEmail.toLowerCase()) return;
+      if (activity.kind === "pending") showSuccessToast("Een uitgaande kost staat in verwerking");
+      if (activity.kind === "report" && userRole === "admin") {
+        showSuccessToast("Een ontvangen kost is gerapporteerd");
+        if (document.getElementById("expenseReportsModal").classList.contains("open")) loadExpenseReports();
+      }
+      if (document.getElementById('myExpenseReportsModal').classList.contains('open')) loadExpenseReportWindow();
+      if (activity.kind === 'report_deleted' || activity.kind === 'report_ignored') {
+        showSuccessToast(activity.kind === 'report_deleted' ? 'Je melding is afgehandeld' : 'Je melding is genegeerd');
+        refreshMyExpenseReports();
+      }
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "expense_activity" }, ({ new: activity }) => {
+      if (activity.recipient_email === currentUserEmail.toLowerCase() && activity.dismissed_at &&
+          !clearingNotificationInbox && document.getElementById('myExpenseReportsModal').classList.contains('open')) {
+        loadExpenseReportWindow();
+      }
+    })
     .subscribe();
 }
 
@@ -1529,19 +1641,193 @@ function throwIfSupabaseError(result) {
   return result.data;
 }
 
-function expenseCategory(description) {
-  const text = String(description || "").toLowerCase();
-  const categories = [
-    ["Boodschappen", /delhaize|albert\s*heijn|carrefour|colruyt|lidl|aldi|jumbo|supermarkt|boodschap/],
-    ["Horeca", /restaurant|cafe|café|bar|pizza|sushi|takeaway|uber\s*eats|deliveroo|eten/],
-    ["Vervoer", /benzine|tank|parking|parkeren|trein|bus|de\s*lijn|nmbs|brandstof|taxi/],
-    ["Wonen & nuts", /huur|energie|elektriciteit|gas|water|internet|proximus|telenet/],
-    ["Gezondheid", /apotheek|dokter|tandarts|ziekenhuis|medisch/],
-    ["Abonnementen", /netflix|spotify|disney|icloud|abonnement|verzekering/],
-    ["Vrije tijd", /cinema|film|concert|sport|vakantie|hotel|museum/],
-  ];
-  return categories.find(([, pattern]) => pattern.test(text))?.[0] || "Overig";
+const defaultExpenseCategories = [
+  ['groceries', 'Boodschappen', 'delhaize, albert heijn, carrefour, colruyt, lidl, aldi, jumbo, supermarkt, boodschap'],
+  ['food', 'Horeca', 'restaurant, cafe, bar, pizza, sushi, takeaway, uber eats, deliveroo, eten'],
+  ['transport', 'Vervoer', 'benzine, tank, parking, parkeren, trein, bus, de lijn, nmbs, brandstof, taxi'],
+  ['home', 'Wonen & nuts', 'huur, energie, elektriciteit, gas, water, internet, proximus, telenet'],
+  ['health', 'Gezondheid', 'apotheek, dokter, tandarts, ziekenhuis, medisch'],
+  ['subscriptions', 'Abonnementen', 'netflix, spotify, disney, icloud, abonnement, verzekering'],
+  ['leisure', 'Vrije tijd', 'cinema, film, concert, sport, vakantie, hotel, museum'],
+  ['other', 'Overig', ''],
+].map(([id, name, keywords]) => ({ id, name, keywords }));
+
+let expenseCategoryRules = { categories: defaultExpenseCategories, aliases: [] };
+let expenseCategoryRevision = -1;
+let categoryEditorRevision = 0;
+let categoryEditorRequest = 0;
+
+function categoryLookupKey(value) {
+  return String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
+
+function fetchExpenseCategorySettings() {
+  return supabaseClient.from('expense_category_settings').select('rules,revision').eq('id', 1).maybeSingle();
+}
+
+function acceptExpenseCategorySettings(record) {
+  if (!Number.isInteger(record.revision) || record.revision < expenseCategoryRevision) return;
+  const { rules } = record;
+  expenseCategoryRules = {
+    categories: Array.isArray(rules?.categories) ? rules.categories.filter(item =>
+      typeof item?.id === 'string' && typeof item.name === 'string' && typeof item.keywords === 'string') : defaultExpenseCategories,
+    aliases: Array.isArray(rules?.aliases) ? rules.aliases.filter(item =>
+      typeof item?.source === 'string' && typeof item.name === 'string' && typeof item.categoryId === 'string') : []
+  };
+  expenseCategoryRevision = record.revision;
+}
+
+function preferredReceiptName(description) {
+  const key = categoryLookupKey(description);
+  return expenseCategoryRules.aliases.find(alias => categoryLookupKey(alias.source) === key)?.name || description;
+}
+
+function expenseCategory(description) {
+  const { aliases, categories } = expenseCategoryRules;
+  const key = categoryLookupKey(description);
+  const alias = aliases.find(item => categoryLookupKey(item.source) === key) ||
+    aliases.find(item => item.categoryId && categoryLookupKey(item.name) === key);
+  const assigned = categories.find(item => item.id === alias?.categoryId);
+  const text = categoryLookupKey(alias?.name || description);
+  const matched = categories.find(item => item.keywords.split(',').some(word => {
+    const keyword = categoryLookupKey(word);
+    return keyword && text.includes(keyword);
+  }));
+  return assigned?.name || matched?.name || categories.find(item => item.id === 'other')?.name || 'Zonder categorie';
+}
+
+function categoryEditorField(row, labelText, key, value, maxLength, required = false) {
+  const label = document.createElement('label');
+  label.textContent = labelText;
+  const input = document.createElement('input');
+  input.dataset.key = key;
+  input.maxLength = maxLength;
+  input.required = required;
+  input.value = value;
+  label.append(input);
+  row.append(label);
+  return input;
+}
+
+function categoryEditorRow(container, deleteLabel, afterRemove) {
+  const row = document.createElement('div');
+  row.className = 'category-rule-row';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'small danger';
+  remove.textContent = deleteLabel;
+  remove.addEventListener('click', () => {
+    row.remove();
+    afterRemove?.();
+  });
+  container.append(row);
+  return { row, remove };
+}
+
+function refreshAliasCategoryChoices() {
+  const options = [...document.getElementById('categoryEditorRows').children].map(row => ({
+    id: row.dataset.id,
+    name: row.querySelector('[data-key="name"]').value.trim() || 'Nieuwe categorie'
+  }));
+  for (const select of document.querySelectorAll('#aliasEditorRows select')) {
+    const value = select.value;
+    select.replaceChildren(new Option('Automatisch via trefwoorden', ''));
+    for (const option of options) select.add(new Option(option.name, option.id));
+    select.value = options.some(option => option.id === value) ? value : '';
+  }
+}
+
+function addExpenseCategory(category = null) {
+  const container = document.getElementById('categoryEditorRows');
+  const { row, remove } = categoryEditorRow(container, 'Categorie verwijderen', refreshAliasCategoryChoices);
+  row.dataset.id = category?.id || crypto.randomUUID();
+  const name = categoryEditorField(row, 'Categorienaam', 'name', category?.name || '', 60, true);
+  name.addEventListener('input', refreshAliasCategoryChoices);
+  categoryEditorField(row, 'Trefwoorden', 'keywords', category?.keywords || '', 500);
+  row.append(remove);
+  refreshAliasCategoryChoices();
+  if (!category) name.focus();
+}
+
+function addExpenseAlias(alias = null) {
+  const container = document.getElementById('aliasEditorRows');
+  const { row, remove } = categoryEditorRow(container, 'Koppeling verwijderen');
+  const source = categoryEditorField(row, 'Herkende naam', 'source', alias?.source || '', 100, true);
+  categoryEditorField(row, 'Invullen als', 'name', alias?.name || '', 100, true);
+  const label = document.createElement('label');
+  label.textContent = 'Categorie';
+  const select = document.createElement('select');
+  label.append(select);
+  row.append(label, remove);
+  refreshAliasCategoryChoices();
+  select.value = alias?.categoryId || '';
+  if (select.selectedIndex < 0) select.value = '';
+  if (!alias) source.focus();
+}
+
+async function openCategorySettings() {
+  if (!hasAdminView()) return;
+  const request = ++categoryEditorRequest;
+  const status = document.getElementById('categorySettingsStatus');
+  const fields = document.getElementById('categorySettingsFields');
+  fields.disabled = true;
+  status.textContent = 'Categorieën laden…';
+  openModal('expenseCategoriesModal');
+  const { data: record, error } = await fetchExpenseCategorySettings();
+  if (request !== categoryEditorRequest || !hasAdminView()) return;
+  if (error || !record) {
+    status.textContent = 'Categoriebeheer is nog niet beschikbaar.';
+    return;
+  }
+  acceptExpenseCategorySettings(record);
+  categoryEditorRevision = expenseCategoryRevision;
+  document.getElementById('categoryEditorRows').replaceChildren();
+  document.getElementById('aliasEditorRows').replaceChildren();
+  expenseCategoryRules.categories.forEach(category => addExpenseCategory(category));
+  expenseCategoryRules.aliases.forEach(alias => addExpenseAlias(alias));
+  fields.disabled = false;
+  status.textContent = '';
+}
+
+document.getElementById('categorySettingsForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!hasAdminView()) return;
+  const status = document.getElementById('categorySettingsStatus');
+  const fields = document.getElementById('categorySettingsFields');
+  const read = (row, key) => row.querySelector(`[data-key="${key}"]`).value.trim();
+  const categories = [...document.getElementById('categoryEditorRows').children].map(row => ({
+    id: row.dataset.id, name: read(row, 'name'), keywords: read(row, 'keywords')
+  }));
+  const aliases = [...document.getElementById('aliasEditorRows').children].map(row => ({
+    source: read(row, 'source'), name: read(row, 'name'), categoryId: row.querySelector('select').value
+  }));
+  const categoryNames = categories.map(item => categoryLookupKey(item.name));
+  const sources = aliases.map(item => categoryLookupKey(item.source));
+  if (categoryNames.includes('') || sources.includes('') || aliases.some(item => !categoryLookupKey(item.name))) {
+    status.textContent = 'Vul voor elke categorie en koppeling een naam in.';
+    return;
+  }
+  if (new Set(categoryNames).size !== categoryNames.length || new Set(sources).size !== sources.length) {
+    status.textContent = 'Categorienamen en herkende ticketnamen moeten uniek zijn.';
+    return;
+  }
+  const rules = { categories, aliases };
+  fields.disabled = true;
+  try {
+    const revision = throwIfSupabaseError(await supabaseClient.rpc('save_expense_category_rules', {
+      new_rules: rules, expected_revision: categoryEditorRevision
+    }));
+    categoryEditorRevision = revision;
+    acceptExpenseCategorySettings({ rules, revision });
+    status.textContent = 'Categorieën en ticketnamen opgeslagen.';
+    if (!activeCashAccount()) renderExpenses();
+  } catch (error) {
+    status.textContent = error.message || 'Opslaan is niet gelukt.';
+  } finally {
+    fields.disabled = false;
+  }
+});
 
 document.getElementById("expenseForm").addEventListener("input", event => {
   if (["description", "amount", "date"].includes(event.target.id)) {
@@ -1702,6 +1988,9 @@ function parseReceiptText(text) {
 }
 
 function readReceiptStore(lines) {
+  const configuredLine = lines.slice(0, 10).find(line =>
+    expenseCategoryRules.aliases.some(alias => categoryLookupKey(alias.source) === categoryLookupKey(line)));
+  if (configuredLine) return configuredLine;
   const merchantsByVat = { "0460370809": "HEMA", "0437177416": "Zeeman" };
   for (const line of lines) {
     const vat = line.match(/\b(?:btw|tva|vat|be)\b[\s:.-]*(?:BE[\s.-]*)?(0(?:[\s.-]*\d){9})\b/i);
@@ -1807,7 +2096,7 @@ async function scanReceipt(file, url) {
       const field = document.getElementById(id);
       if (!value || receiptManualFields.has(id) || (id !== "date" && field.value)) continue;
       receiptAutofills.set(id, field.value);
-      field.value = value;
+      field.value = id === 'description' ? preferredReceiptName(value) : value;
       updateReceiptSummary(id, true);
       filled.push(labels[id]);
     }
@@ -2052,6 +2341,8 @@ function applyRolePermissions() {
   if (mainLayout && window.innerWidth > 768) mainLayout.style.gridTemplateColumns = "340px 1fr";
   
   if (addAccountBtn) addAccountBtn.style.display = hasAdminView() ? 'inline-flex' : 'none';
+  document.getElementById('expenseReportsBtn').style.display = hasAdminView() ? 'inline-flex' : 'none';
+  document.getElementById('expenseCategoriesBtn').style.display = hasAdminView() ? 'inline-flex' : 'none';
   updateAdminViewUI();
 }
 
@@ -2096,7 +2387,7 @@ function setSettingsCategory(category) {
   const nav = document.getElementById('settingsCategoryNav');
   const back = document.getElementById('settingsCategoryBack');
   const title = document.querySelector('#settingsModal .modal-head h2');
-  const labels = { display: 'Weergave', security: 'Beveiliging', profile: 'Profiel' };
+  const labels = { display: 'Weergave', security: 'Beveiliging', profile: 'Profiel', payment: 'Terugbetalingen' };
   if (nav) nav.style.display = category === 'overview' ? 'grid' : 'none';
   if (back) back.style.display = category === 'overview' ? 'none' : 'inline-flex';
   if (title) title.textContent = category === 'overview' ? '⚙️ Instellingen' : labels[category] || 'Instellingen';
@@ -2105,6 +2396,7 @@ function setSettingsCategory(category) {
     const visible = category !== 'overview' && section.dataset.settingsCategory === category && (!isAdminSection || userRole === 'admin');
     section.style.display = visible ? 'block' : 'none';
   });
+  if (category === 'payment') loadRepaymentIban();
 }
 
 function calculateMonthBalance(targetPerson, monthKey) {
@@ -2180,12 +2472,13 @@ function updateHeaderUserDisplay() {
 async function loadData(isInitial = false) {
   if (isInitial) showLoading();
   try {
-    const [peopleResult, accountsResult, expensesResult, cashAccountsResult, contactsResult] = await Promise.all([
+    const [peopleResult, accountsResult, expensesResult, cashAccountsResult, contactsResult, categoryResult] = await Promise.all([
       supabaseClient.from('people').select('*').order('name'),
       supabaseClient.from('accounts').select('*'),
       supabaseClient.from('expenses').select('*').order('created_at', { ascending: false }),
       supabaseClient.from('cash_accounts').select('*').order('name'),
-      supabaseClient.from('contacts').select('*').order('name')
+      supabaseClient.from('contacts').select('*').order('name'),
+      fetchExpenseCategorySettings()
     ]);
     const cashAccountIds = (cashAccountsResult.data || []).map(account => account.id);
     const cashResult = cashAccountIds.length
@@ -2198,6 +2491,7 @@ async function loadData(isInitial = false) {
     data.accounts = accountsResult.data || [];
     data.cashAccounts = cashAccountsResult.data || [];
     data.contacts = contactsResult.data || [];
+    if (categoryResult.data) acceptExpenseCategorySettings(categoryResult.data);
     data.expenses = expensesResult.data || [];
     data.cashTransactions = cashResult.data || [];
     selectedExpenses.clear();
@@ -2323,6 +2617,27 @@ function renderContacts() {
       <button class="small danger" type="button" onclick="deleteContact('${esc(contact.id)}')">Verwijderen</button>
     </div>
   `).join('') : emptyState('👥', 'Nog geen contacten', 'Voeg een naam en rekeningnummer toe om ze snel te gebruiken bij een kost.');
+}
+
+async function shareContactLink() {
+  const person = data.peopleObjects.find(item => item.email?.toLowerCase() === currentUserEmail.toLowerCase());
+  const status = document.getElementById('contactLinkStatus');
+  if (!person?.account_number) {
+    status.textContent = 'Je rekeningnummer is nog niet beschikbaar.';
+    return;
+  }
+  const url = new URL('https://dikidorus007.github.io/Terugbetalingen-App/');
+  url.hash = new URLSearchParams({ contactName: person.name, contactNumber: person.account_number }).toString();
+  const field = document.getElementById('myContactLink');
+  field.hidden = false;
+  field.value = url.href;
+  try {
+    await navigator.clipboard.writeText(url.href);
+    status.textContent = 'Contactlink gekopieerd.';
+  } catch {
+    field.select();
+    status.textContent = 'Kopieer deze link om je contactgegevens te delen.';
+  }
 }
 
 async function deleteContact(id) {
@@ -2533,6 +2848,10 @@ function getFilteredRows() {
   });
 
   rows.sort((a, b) => {
+    if (activeTab === 'outgoing') {
+      const priority = Number(b.s.status === 'pending_confirmation') - Number(a.s.status === 'pending_confirmation');
+      if (priority) return priority;
+    }
     if (activeTab === 'open') {
       const categoryCompare = expenseCategory(a.e.description).localeCompare(expenseCategory(b.e.description), 'nl');
       if (categoryCompare) return categoryCompare;
@@ -2563,6 +2882,221 @@ function getFilteredRows() {
 function canSelectExpenseRow(row) {
   // Een betaler mag een kost die al "in verwerking" staat niet opnieuw selecteren.
   return !(activeTab === 'open' && row.s.status === 'pending_confirmation');
+}
+
+function canProcessExpenseRow(row, action) {
+  if (action === 'confirm') return activeTab === 'outgoing' && row.s.status === 'pending_confirmation';
+  return action === 'pay' && activeTab === 'open' && row.s.status === 'open';
+}
+
+function normalizeRepaymentIban(value) {
+  return value.replace(/\s/g, '').toUpperCase();
+}
+
+function formatRepaymentIban(value) {
+  return normalizeRepaymentIban(value).match(/.{1,4}/g)?.join(' ') || '';
+}
+
+function formatRepaymentIbanInput(event) {
+  if (event.isComposing) return;
+  const field = event.currentTarget;
+  const value = field.value;
+  const formatted = formatRepaymentIban(value);
+  if (value === formatted) return;
+  const mapPosition = position => {
+    const characters = normalizeRepaymentIban(value.slice(0, position)).length;
+    return characters ? Math.min(formatted.length, characters + Math.floor((characters - 1) / 4)) : 0;
+  };
+  const start = mapPosition(field.selectionStart);
+  const end = mapPosition(field.selectionEnd);
+  field.value = formatted;
+  field.setSelectionRange(start, end);
+}
+
+const repaymentIbanField = document.getElementById('repaymentIban');
+repaymentIbanField.addEventListener('input', formatRepaymentIbanInput);
+repaymentIbanField.addEventListener('compositionend', formatRepaymentIbanInput);
+
+async function loadRepaymentIban() {
+  const field = document.getElementById('repaymentIban');
+  const save = document.getElementById('repaymentIbanSave');
+  const status = document.getElementById('repaymentIbanStatus');
+  const userId = currentUserId;
+  field.disabled = save.disabled = true;
+  field.value = '';
+  status.textContent = 'IBAN laden…';
+  const { data: details, error } = await supabaseClient.from('repayment_bank_details')
+    .select('iban').eq('user_id', userId).maybeSingle();
+  if (userId !== currentUserId) return;
+  if (error) {
+    status.textContent = 'Je IBAN kon niet worden geladen.';
+    return;
+  }
+  field.value = formatRepaymentIban(details?.iban || '');
+  status.textContent = '';
+  field.disabled = save.disabled = false;
+}
+
+document.getElementById('repaymentIbanForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const field = document.getElementById('repaymentIban');
+  const save = document.getElementById('repaymentIbanSave');
+  if (save.disabled) return;
+  const status = document.getElementById('repaymentIbanStatus');
+  const iban = normalizeRepaymentIban(field.value);
+  const userId = currentUserId;
+  field.disabled = save.disabled = true;
+  try {
+    throwIfSupabaseError(await supabaseClient.rpc('save_repayment_iban', { iban_input: iban }));
+    if (userId !== currentUserId) return;
+    field.value = formatRepaymentIban(iban);
+    status.textContent = iban ? 'IBAN opgeslagen.' : 'IBAN verwijderd.';
+  } catch (error) {
+    if (userId === currentUserId) status.textContent = error.message || 'IBAN opslaan is niet gelukt.';
+  } finally {
+    if (userId === currentUserId) field.disabled = save.disabled = false;
+  }
+});
+
+function getPaymentQrSelection() {
+  if (activeTab !== 'open' || !selectedExpenses.size || activeCashAccount()) return null;
+  const rows = getFilteredRows().filter(({ei, si}) => selectedExpenses.has(`${ei}-${si}`));
+  if (rows.length !== selectedExpenses.size || rows.some(({s}) => s.status !== 'open' || Number(s.amount) <= 0)) return null;
+  const { e, s } = rows[0];
+  if (rows.some(row => row.e.payer !== e.payer || row.s.person !== s.person)) return null;
+  const account = data.accounts.find(item => item.name === s.person);
+  if (currentUserName === e.payer || (s.person !== currentUserName && !account?.members?.includes(currentUserName))) return null;
+  return { ids: rows.map(row => String(row.e.id)), recipient: s.person, rows };
+}
+
+async function getPaymentQrDetails(selection) {
+  const result = await supabaseClient.rpc('get_repayment_qr_details', {
+    target_ids: selection.ids, target_recipient: selection.recipient
+  });
+  return throwIfSupabaseError(result)?.[0] || null;
+}
+
+async function checkPaymentQrAvailability(button) {
+  const selection = getPaymentQrSelection();
+  if (!selection) return;
+  try {
+    const details = await getPaymentQrDetails(selection);
+    if (button.isConnected && details?.iban) button.hidden = false;
+  } catch {
+    // Betalen via QR blijft verborgen wanneer de gegevens niet beschikbaar zijn.
+  }
+}
+
+function paymentQrDescription(rows) {
+  const descriptions = rows.map(({e}) => e.description || 'Terugbetaling');
+  const unique = new Set(descriptions.map(value => value.trim().toLowerCase()));
+  if (rows.length === 1) return descriptions[0];
+  const category = expenseCategory(descriptions[0]);
+  const summary = unique.size === 1 ? descriptions[0]
+    : category !== 'Overig' && descriptions.every(value => expenseCategory(value) === category) ? category : 'Gedeelde kosten';
+  return `${summary} (${rows.length} kosten)`;
+}
+
+function createPaymentQrPayload(details, description) {
+  const clean = (value, limit) => Array.from(String(value).replace(/[\x00-\x1f\x7f]+/g, ' ').trim()).slice(0, limit).join('');
+  const nameChars = Array.from(clean(details.payee, 70));
+  const amount = Number(details.amount);
+  if (!nameChars.length || !/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(details.iban) ||
+      !Number.isFinite(amount) || amount < 0.01 || amount > 999999999.99) throw new Error('Ongeldige betaalgegevens.');
+  const chars = Array.from(clean(description, 140) || 'Terugbetaling');
+  const encoder = new TextEncoder();
+  const fields = ['BCD', '002', '1', 'SCT', '', nameChars.join(''), details.iban, `EUR${amount.toFixed(2)}`, '', '', ''];
+  while (encoder.encode(fields.join('\n') + chars[0]).length > 331) {
+    nameChars.pop();
+    fields[5] = nameChars.join('');
+  }
+  const prefix = fields.join('\n');
+  while (encoder.encode(prefix + chars.join('')).length > 331) chars.pop();
+  const remittance = chars.join('');
+  return { name: fields[5], amount, description: remittance, payload: prefix + remittance };
+}
+
+let paymentQrLibrary;
+let paymentQrRender = 0;
+function loadPaymentQrLibrary() {
+  if (!paymentQrLibrary) {
+    paymentQrLibrary = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+      script.onload = () => window.qrcode ? resolve(window.qrcode) : reject(new Error('QR-generator niet beschikbaar'));
+      script.onerror = reject;
+      document.head.append(script);
+    }).catch(error => {
+      paymentQrLibrary = null;
+      throw error;
+    });
+  }
+  return paymentQrLibrary;
+}
+
+async function openPaymentQr(button) {
+  const selection = getPaymentQrSelection();
+  if (!selection || button.disabled) return;
+  const renderId = ++paymentQrRender;
+  button.disabled = true;
+  try {
+    const details = await getPaymentQrDetails(selection);
+    if (!button.isConnected) return;
+    if (!details?.iban) {
+      button.hidden = true;
+      showAppError('Betalen via QR', new Error('Deze betaalgegevens zijn niet meer beschikbaar.'));
+      return;
+    }
+    const payment = createPaymentQrPayload(details, paymentQrDescription(selection.rows));
+    const list = document.getElementById('paymentQrDetails');
+    const status = document.getElementById('paymentQrStatus');
+    const canvas = document.getElementById('paymentQrImage');
+    canvas.hidden = true;
+    list.replaceChildren();
+    for (const [label, value] of [['Ontvanger', payment.name], ['IBAN', details.iban],
+      ['Bedrag', euro(payment.amount)], ['Mededeling', payment.description]]) {
+      const term = document.createElement('dt');
+      const definition = document.createElement('dd');
+      term.textContent = label;
+      definition.textContent = value;
+      list.append(term, definition);
+    }
+    status.textContent = 'QR-code maken…';
+    openModal('paymentQrModal');
+    try {
+      const qrcode = await loadPaymentQrLibrary();
+      if (renderId !== paymentQrRender) return;
+      if (!button.isConnected) {
+        closeModal('paymentQrModal');
+        return;
+      }
+      qrcode.stringToBytes = value => Array.from(new TextEncoder().encode(value));
+      const qr = qrcode(0, 'M');
+      qr.addData(payment.payload, 'Byte');
+      qr.make();
+      const size = qr.getModuleCount();
+      const scale = 5;
+      const margin = 4;
+      canvas.width = canvas.height = (size + margin * 2) * scale;
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#000';
+      for (let row = 0; row < size; row++) {
+        for (let column = 0; column < size; column++) {
+          if (qr.isDark(row, column)) context.fillRect((column + margin) * scale, (row + margin) * scale, scale, scale);
+        }
+      }
+      canvas.hidden = false;
+      status.textContent = '';
+    } catch {
+      if (renderId === paymentQrRender) status.textContent = 'De QR-code kon niet worden gemaakt. Je kunt onderstaande betaalgegevens overnemen.';
+    }
+  } catch (error) {
+    showAppError('Betaalgegevens ophalen', error);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function toggleSelection(key) {
@@ -2652,7 +3186,7 @@ function renderExpenses() {
         </td>
         <td>${euro(s.amount)}</td>
         <td><span class="muted" style="font-size:13px; font-weight: 500;">${esc(displayPerson)}</span></td>
-        <td>${badge}${e.receipt_path ? ` <button class="small secondary receipt-btn" onclick="event.stopPropagation();openReceipt('${esc(e.receipt_path)}')">🧾</button>` : ''}</td>
+        <td>${badge}${expenseRowActions(e, s, ei, si)}</td>
       </tr>`;
   }).join('');
   
@@ -2679,7 +3213,7 @@ function renderExpenses() {
         <div class="expense-mobile-main"><div class="expense-mobile-title">${esc(e.description)}</div><div class="expense-mobile-meta">${esc(displayPerson)} · ${esc(e.date || '')}</div></div>
         <div class="expense-mobile-amount">${euro(s.amount)}</div>
       </div>
-      <div class="expense-mobile-footer"><span class="status-icon ${pending ? 'pending' : 'open'}">${pending ? '⏳ In verwerking' : '● Openstaand'}</span>${e.receipt_path ? `<button class="small secondary receipt-btn" onclick="event.stopPropagation();openReceipt('${esc(e.receipt_path)}')">🧾 Ticket</button>` : ''}</div>
+      <div class="expense-mobile-footer"><span class="status-icon ${pending ? 'pending' : 'open'}">${pending ? '⏳ In verwerking' : '● Openstaand'}</span>${expenseRowActions(e, s, ei, si)}</div>
     </div>`;
   });
   html += `<div class="mobile-expenses">${mobileHtml}</div>`;
@@ -2689,6 +3223,8 @@ function renderExpenses() {
     const total = selectedRows.reduce((n, {s}) => n + Number(s.amount), 0);
     const outgoing = activeTab === 'outgoing';
     const canDeleteAny = outgoing && selectedRows.some(({s}) => s.status === 'open');
+    const action = outgoing ? 'confirm' : 'pay';
+    const processableCount = selectedRows.filter(row => canProcessExpenseRow(row, action)).length;
 
     html += `
       <div class="selection-actions-bar">
@@ -2697,11 +3233,12 @@ function renderExpenses() {
           ${!allTotalSelected ? `<button class="small secondary" onclick="selectAllTotalExpenses()">Selecteer alle ${selectableRows.length} kosten</button>` : ''}
           <button class="small secondary" onclick="clearAllSelections()">Deselecteer alles</button>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div class="payment-qr-actions">
           ${canDeleteAny ? `<button class="small danger" onclick="deleteSelectedExpenses()">🗑️ Verwijderen</button>` : ''}
-          <button class="small ${outgoing ? 'success' : ''}" onclick="processGroupAction('${outgoing ? 'confirm' : 'pay'}')">
-            ${outgoing ? '✓ Ontvangst bevestigen' : 'Markeer als betaald'}
-          </button>
+          ${!outgoing ? '<button id="paymentQrButton" class="small secondary" type="button" onclick="openPaymentQr(this)" hidden>Betalen via QR</button>' : ''}
+          ${processableCount ? `<button class="small ${outgoing ? 'success' : ''}" onclick="processGroupAction('${action}')">
+            ${outgoing ? '✓ Ontvangst bevestigen' : 'Markeer als betaald'}${processableCount < selectedRows.length ? ` (${processableCount})` : ''}
+          </button>` : ''}
         </div>
       </div>`;
   } else {
@@ -2712,6 +3249,8 @@ function renderExpenses() {
   }
   
   document.getElementById("expenses").innerHTML = html;
+  const qrButton = document.getElementById('paymentQrButton');
+  if (qrButton) checkPaymentQrAvailability(qrButton);
 }
 
 function toggleSelectAllVisible(){
@@ -2721,6 +3260,222 @@ function toggleSelectAllVisible(){
   const all = visible.length && visible.every(k => selectedExpenses.has(k));
   visible.forEach(k => all ? selectedExpenses.delete(k) : selectedExpenses.add(k));
   renderExpenses();
+}
+
+function canReportExpense(expense, split) {
+  if (!expense || !split || !currentUserName || split.status === 'paid' || expense.payer === split.person) return false;
+  if (hasAdminView()) return split.person === (selectedPerson || currentUserName);
+  if (expense.payer === currentUserName) return false;
+  return split.person === currentUserName || data.accounts.some(account =>
+    account.name === split.person && Array.isArray(account.members) && account.members.includes(currentUserName));
+}
+
+function expenseRowActions(expense, split, ei, si) {
+  const ticket = expense.receipt_path
+    ? `<button type="button" class="small secondary receipt-btn" onclick="event.stopPropagation();openReceipt('${esc(expense.receipt_path)}')">🧾 Ticket</button>`
+    : '';
+  const existing = myExpenseReports.find(item => item.expense_id === String(expense.id) && item.recipient_name === split.person);
+  let report = '';
+  if (activeTab === 'open' && canReportExpense(expense, split)) {
+    report = existing
+      ? `<span class="status-badge ${existing.status === 'open' ? 'pending' : 'open'}">${existing.status === 'open' ? 'Gemeld' : 'Melding afgehandeld'}</span>`
+      : `<button type="button" class="small secondary expense-report-btn" aria-label="Kost rapporteren" title="Kost rapporteren" onclick="event.stopPropagation();reportExpense(${ei},${si})"><span aria-hidden="true">⚐</span></button>`;
+  }
+  const confirm = activeTab === 'outgoing' && expense.payer === currentUserName && split.status === 'pending_confirmation'
+    ? `<button type="button" class="small success" onclick="event.stopPropagation();confirmOnePayment(${ei},${si},this)">Ontvangst bevestigen</button>`
+    : '';
+  return ticket || report || confirm ? `<div class="expense-row-actions">${ticket}${report}${confirm}</div>` : '';
+}
+
+async function confirmOnePayment(expenseIndex, splitIndex, button) {
+  const expense = data.expenses[expenseIndex];
+  const split = expense?.splits?.[splitIndex];
+  if (expense?.payer !== currentUserName || split?.status !== 'pending_confirmation') return;
+  button.disabled = true;
+  try {
+    const updated = throwIfSupabaseError(await supabaseClient.rpc('confirm_received_payment', {
+      target_id: String(expense.id), target_recipient: split.person
+    }));
+    await loadData(false);
+    showSuccessToast(updated ? 'Ontvangst bevestigd' : 'Deze betaling is al afgehandeld');
+  } catch (error) {
+    button.disabled = false;
+    showAppError('Bevestigen van de ontvangst', error);
+  }
+}
+
+async function refreshMyExpenseReports() {
+  if (!currentUserId) return;
+  const request = ++expenseReportRequest;
+  const { data: reports, error } = await supabaseClient.from('expense_reports')
+    .select('expense_id,recipient_name,description,amount,status')
+    .eq('reporter_id', currentUserId).order('created_at', { ascending: false });
+  if (request !== expenseReportRequest) return;
+  if (error) return;
+  myExpenseReports = reports;
+  if (!activeCashAccount()) renderExpenses();
+}
+
+async function loadExpenseReportWindow() {
+  const request = ++expenseReportWindowRequest;
+  const list = document.getElementById('myExpenseReportsList');
+  const title = document.getElementById('myExpenseReportsTitle');
+  const accountLabel = document.getElementById('expenseReportAccount');
+  const clearButton = document.getElementById('clearNotificationInbox');
+  const canViewAccount = hasAdminView() && Boolean(activeCashAccount() || (selectedPerson && selectedPerson !== currentUserName));
+  const scoped = canViewAccount && !showOwnReportWindow;
+  const cashAccount = scoped ? activeCashAccount() : null;
+  const recipient = scoped ? (selectedPerson || currentUserName) : '';
+  notificationInboxCutoff = null;
+  clearButton.hidden = true;
+  title.textContent = scoped ? 'Meldingen' : 'Mijn meldingen';
+  accountLabel.hidden = !scoped;
+  accountLabel.textContent = cashAccount?.name || recipient;
+  if (cashAccount) {
+    list.textContent = 'Voor cashrekeningen zijn er geen gerapporteerde kosten.';
+    return;
+  }
+  list.textContent = 'Meldingen laden…';
+  const query = scoped
+    ? supabaseClient.from('expense_reports').select('description,amount,status,reporter_name')
+      .eq('recipient_name', recipient)
+    : supabaseClient.from('expense_activity').select('kind,description,created_at')
+      .eq('recipient_email', currentUserEmail.toLowerCase()).is('dismissed_at', null);
+  const { data: entries, error } = await query.order('created_at', { ascending: false }).limit(100);
+  if (request !== expenseReportWindowRequest) return;
+  if (error) {
+    list.textContent = 'De meldingen konden niet worden geladen.';
+    return;
+  }
+  list.replaceChildren();
+  if (!entries.length) list.textContent = scoped ? 'Geen meldingen voor deze rekening.' : 'Je hebt geen meldingen.';
+  if (!scoped && entries.length) {
+    notificationInboxCutoff = entries[0].created_at;
+    clearButton.hidden = false;
+    clearButton.disabled = clearingNotificationInbox;
+  }
+  const labels = { new: 'Nieuwe kost ontvangen', pending: 'Kost in verwerking', report: 'Kost gerapporteerd',
+    report_submitted: 'Kost gemeld', report_ignored: 'Melding genegeerd', report_deleted: 'Gemelde kost verwijderd',
+    open: 'Gemeld', ignored: 'Melding genegeerd', deleted: 'Kost verwijderd' };
+  for (const entry of entries) {
+    const item = document.createElement('article');
+    item.className = 'expense-report-item';
+    const heading = document.createElement('strong');
+    heading.textContent = labels[entry.kind || entry.status] || 'Melding';
+    const detail = document.createElement('div');
+    detail.textContent = scoped ? `${entry.description} · ${euro(entry.amount)}` : entry.description;
+    item.append(heading, detail);
+    if (scoped) {
+      const reporter = document.createElement('div');
+      reporter.className = 'muted';
+      reporter.textContent = `Gemeld door ${entry.reporter_name}`;
+      item.append(reporter);
+    } else {
+      const date = document.createElement('div');
+      date.className = 'muted';
+      date.textContent = new Date(entry.created_at).toLocaleString('nl-BE', { dateStyle: 'short', timeStyle: 'short' });
+      item.append(date);
+    }
+    list.append(item);
+  }
+}
+
+function openMyExpenseReports(own = false) {
+  showOwnReportWindow = own;
+  document.getElementById('notificationInboxStatus').textContent = '';
+  openModal('myExpenseReportsModal');
+  loadExpenseReportWindow();
+}
+
+async function clearNotificationInbox() {
+  if (!notificationInboxCutoff || clearingNotificationInbox || !confirm('Al je huidige meldingen wissen?')) return;
+  const status = document.getElementById('notificationInboxStatus');
+  const button = document.getElementById('clearNotificationInbox');
+  clearingNotificationInbox = button.disabled = true;
+  try {
+    throwIfSupabaseError(await supabaseClient.rpc('dismiss_expense_notifications', { through_time: notificationInboxCutoff }));
+    status.textContent = 'Meldingen gewist.';
+    await loadExpenseReportWindow();
+  } catch {
+    status.textContent = 'De meldingen konden niet worden gewist.';
+  } finally {
+    clearingNotificationInbox = button.disabled = false;
+  }
+}
+
+async function reportExpense(expenseIndex, splitIndex) {
+  const expense = data.expenses[expenseIndex];
+  const split = expense?.splits?.[splitIndex];
+  if (!canReportExpense(expense, split) ||
+      !confirm(hasAdminView() && split.person !== currentUserName
+        ? `Deze kost voor ${split.person} rapporteren?`
+        : 'Deze kost aan een beheerder melden als verkeerd toegewezen?')) return;
+  try {
+    const submitted = throwIfSupabaseError(await supabaseClient.rpc('report_received_expense', {
+      target_id: String(expense.id), target_recipient: split.person
+    }));
+    showSuccessToast(submitted ? 'Kost gerapporteerd' : 'Deze kost is al gerapporteerd');
+    await refreshMyExpenseReports();
+  } catch (error) {
+    showAppError('Rapporteren van de kost', error);
+  }
+}
+
+function openExpenseReports() {
+  if (userRole !== 'admin') return;
+  openModal('expenseReportsModal');
+  loadExpenseReports();
+}
+
+async function loadExpenseReports() {
+  if (userRole !== 'admin') return;
+  const list = document.getElementById('expenseReportsList');
+  list.textContent = 'Gerapporteerde kosten laden…';
+  try {
+    const reports = throwIfSupabaseError(await supabaseClient.from('expense_reports')
+      .select('id,description,amount,payer,reporter_name,recipient_name')
+      .eq('status', 'open').order('created_at', { ascending: false }));
+    if (userRole !== 'admin') return;
+    list.replaceChildren();
+    if (!reports.length) list.textContent = 'Er zijn geen openstaande meldingen.';
+    for (const report of reports) {
+      const item = document.createElement('article');
+      item.className = 'expense-report-item';
+      const heading = document.createElement('strong');
+      heading.textContent = `${report.description} · ${euro(report.amount)}`;
+      const detail = document.createElement('div');
+      detail.textContent = `Van ${report.payer} voor ${report.recipient_name} · gemeld door ${report.reporter_name}`;
+      const actions = document.createElement('div');
+      actions.className = 'expense-report-actions';
+      for (const [resolution, label] of [['ignored', 'Negeren'], ['deleted', 'Verwijderen']]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `small ${resolution === 'deleted' ? 'danger' : 'secondary'}`;
+        button.textContent = label;
+        button.addEventListener('click', () => resolveExpenseReport(report.id, resolution, actions));
+        actions.append(button);
+      }
+      item.append(heading, detail, actions);
+      list.append(item);
+    }
+  } catch {
+    list.textContent = 'Gerapporteerde kosten konden niet worden geladen.';
+  }
+}
+
+async function resolveExpenseReport(id, resolution, actions) {
+  if (userRole !== 'admin') return;
+  if (resolution === 'deleted' && !confirm('De kost voor deze ontvanger verwijderen? Andere ontvangers behouden hun deel.')) return;
+  for (const button of actions.children) button.disabled = true;
+  try {
+    throwIfSupabaseError(await supabaseClient.rpc('resolve_expense_report', { report_id: id, resolution }));
+    await loadExpenseReports();
+    if (resolution === 'deleted') await loadData(false);
+    showSuccessToast(resolution === 'deleted' ? 'Melding afgehandeld' : 'Melding genegeerd');
+  } catch (error) {
+    for (const button of actions.children) button.disabled = false;
+    showAppError('Afhandelen van de melding', error);
+  }
 }
 
 async function deleteSelectedExpenses() {
@@ -2783,25 +3538,24 @@ async function deleteSelectedExpenses() {
 }
 
 async function processGroupAction(actionType) {
-  if (selectedExpenses.size === 0) return;
+  const rows = getFilteredRows().filter(row =>
+    selectedExpenses.has(`${row.ei}-${row.si}`) && canProcessExpenseRow(row, actionType));
+  if (!rows.length) return;
   const currentGroupId = Date.now().toString();
   const dateToday = today();
   
   let updates = {};
   
-  selectedExpenses.forEach(key => {
-    const [ei, si] = key.split('-');
-    const expense = data.expenses[ei];
-    const split = expense.splits[si];
+  rows.forEach(({ e: expense, s: split }) => {
     
     if (!updates[expense.id]) updates[expense.id] = { expense, modified: false };
     
-    if (actionType === 'pay' && split.status !== "paid") {
+    if (actionType === 'pay') {
        split.status = "pending_confirmation";
        split.markedPaidAt = dateToday;
        split.groupId = currentGroupId;
        updates[expense.id].modified = true;
-    } else if (actionType === 'confirm' && split.status === "pending_confirmation") {
+    } else {
        split.status = "paid";
        split.paidAt = dateToday;
        split.groupId = currentGroupId;
@@ -3550,7 +4304,14 @@ async function initSession(session) {
       updatePasskeyUI();
       startExpensesRealtime();
       await loadData(false);
+      payNoteSessionReady = true;
+      refreshMyExpenseReports();
+      openQueuedPayNoteLink();
     } else {
+      payNoteSessionReady = false;
+      expenseReportRequest++;
+      expenseReportWindowRequest++;
+      myExpenseReports = [];
       stopExpensesRealtime();
       updatePasskeyUI();
       document.getElementById("appWrap").style.display = "none";
@@ -3566,6 +4327,57 @@ async function initSession(session) {
     isInitialLoad = false;
   }
 }
+
+function openQueuedPayNoteLink() {
+  if (!payNoteSessionReady || !queuedPayNoteLink) return;
+  const url = new URL(queuedPayNoteLink, window.location.href);
+  queuedPayNoteLink = '';
+  if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+  const view = url.searchParams.get('view');
+  if (view === 'outgoing') {
+    selectPerson(currentUserName);
+    switchTab('outgoing');
+    const expenseId = url.searchParams.get('expense');
+    const index = getFilteredRows().findIndex(({e, s}) => String(e.id) === expenseId && s.status === 'pending_confirmation');
+    if (index >= 0) {
+      currentPage = Math.floor(index / itemsPerPage) + 1;
+      renderExpenses();
+    }
+  } else if (view === 'reports') {
+    openExpenseReports();
+  } else if (view === 'my-reports') {
+    openMyExpenseReports(true);
+  }
+  const contactParams = new URLSearchParams(url.hash.slice(1));
+  const name = contactParams.get('contactName')?.trim();
+  const number = normalizeAccountNumber(contactParams.get('contactNumber'));
+  if (name && name.length <= 80 && /^PN-\d{6}$/.test(number)) {
+    openModal('contactsModal');
+    const status = document.getElementById('contactLinkStatus');
+    const target = recipientForAccountNumber(number);
+    if (!target || normalizeRecipientName(target.name) !== normalizeRecipientName(name)) {
+      status.textContent = 'Deze contactlink kon niet worden bevestigd.';
+    } else if (data.contacts.some(contact => normalizeAccountNumber(contact.account_number) === number)) {
+      status.textContent = 'Dit contact staat al in je lijst.';
+    } else {
+      document.getElementById('contactName').value = target.name;
+      document.getElementById('contactAccountNumber').value = number;
+      status.textContent = 'Controleer de gegevens en tik op Contact toevoegen.';
+    }
+  }
+  if (url.href === window.location.href && (view || contactParams.has('contactNumber'))) {
+    url.searchParams.delete('view');
+    url.searchParams.delete('expense');
+    if (contactParams.has('contactNumber')) url.hash = '';
+    window.history.replaceState(null, '', url.href);
+  }
+}
+
+navigator.serviceWorker?.addEventListener('message', event => {
+  if (event.data?.type !== 'paynote-open-link' || typeof event.data.url !== 'string') return;
+  queuedPayNoteLink = event.data.url;
+  openQueuedPayNoteLink();
+});
 
 supabaseClient.auth.getSession().then(({ data: { session } }) => {
   initSession(session);
