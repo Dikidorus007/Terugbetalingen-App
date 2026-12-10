@@ -1,0 +1,16 @@
+{
+  "name": "paynote-local",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ocr:browser": "vite --host 127.0.0.1 --port 8790 --strictPort",
+    "ocr:build": "node build-receipt-scanner.mjs"
+  },
+  "dependencies": {
+    "@paddleocr/paddleocr-js": "0.4.2",
+    "onnxruntime-web": "1.24.3"
+  },
+  "devDependencies": {
+    "vite": "^7.3.8"
+  }
+}

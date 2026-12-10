@@ -1,0 +1,9 @@
+.paddle-local/
+.paddle-models/
+node_modules/
+.paddle-browser-models/
+.playwright-local/
+.paynote-publish/
+__pycache__/
+.env
+.env.*

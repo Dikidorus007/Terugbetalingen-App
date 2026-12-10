@@ -2049,12 +2049,20 @@ function restoreReceiptAutofills() {
 }
 
 const localReceiptEngine = window.location.origin === 'http://127.0.0.1:8787' && document.documentElement.dataset.receiptEngine;
-if (localReceiptEngine) {
+const browserReceiptTrial = document.documentElement.dataset.browserReceiptTrial === 'true';
+const browserReceiptScanner = browserReceiptTrial || window.location.origin === 'https://dikidorus007.github.io';
+const loadBrowserReceiptScanner = () => browserReceiptTrial
+  ? import('./receipt-paddle-browser.mjs')
+  : import('./paddle-scanner-v1/scanner.mjs');
+const receiptEngine = browserReceiptScanner ? 'PaddleOCR.js' : localReceiptEngine;
+if (receiptEngine) {
   const notice = document.getElementById('receiptAiTrialNotice');
   notice.hidden = false;
-  notice.textContent = localReceiptEngine === 'PaddleOCR'
-    ? 'Proefversie: PaddleOCR leest de foto op je computer uit.'
-    : 'Proefversie: je foto wordt voor herkenning naar Google Document AI gestuurd.';
+  notice.textContent = browserReceiptScanner
+    ? 'PayNote leest de foto rechtstreeks uit op je toestel.'
+    : localReceiptEngine === 'PaddleOCR'
+      ? 'Proefversie: PaddleOCR leest de foto op je computer uit.'
+      : 'Proefversie: je foto wordt voor herkenning naar Google Document AI gestuurd.';
 }
 
 function fillReceiptFields(fields) {
@@ -2092,16 +2100,27 @@ async function scanReceipt(file, url) {
   };
   request.signal.addEventListener('abort', stopWorker, { once: true });
   try {
-    if (localReceiptEngine) {
+    if (receiptEngine) {
       const date = document.getElementById('date');
       if (!receiptManualFields.has('date')) {
         receiptAutofills.set('date', date.value);
         date.value = '';
       }
       try {
+        if (browserReceiptScanner) {
+          const { scanBrowserReceipt } = await loadBrowserReceiptScanner();
+          const fields = await scanBrowserReceipt(file, request.signal);
+          if (request.signal.aborted || url !== receiptPreviewUrl) return;
+          const filled = fillReceiptFields(fields);
+          status.textContent = filled.length
+            ? `PaddleOCR.js vulde in: ${filled.join(', ')}. Controleer de ingevulde en lege velden.`
+            : 'Geen voldoende zekere gegevens gevonden. Vul de velden zelf in.';
+          return;
+        }
         const response = await fetch('/local-receipt-ai', {
           method: 'POST',
           headers: { 'Content-Type': file.type, 'X-PayNote-Receipt': '1' },
+          redirect: 'error',
           body: file,
           signal: request.signal
         });
@@ -2113,11 +2132,15 @@ async function scanReceipt(file, url) {
         }
         const filled = fillReceiptFields(fields);
         status.textContent = filled.length
-          ? `${localReceiptEngine} vulde in: ${filled.join(', ')}. Controleer de ingevulde en lege velden.`
+          ? `${receiptEngine} vulde in: ${filled.join(', ')}. Controleer de ingevulde en lege velden.`
           : 'Geen voldoende zekere gegevens gevonden. Vul de velden zelf in.';
-      } catch {
+      } catch (error) {
         if (!request.signal.aborted && url === receiptPreviewUrl) {
-          status.textContent = 'De lokale scanner antwoordt niet. Probeer opnieuw of vul de gegevens zelf in.';
+          status.textContent = error?.name === 'TimeoutError'
+            ? 'De scan duurde te lang. Vul de gegevens zelf in of probeer opnieuw.'
+            : browserReceiptScanner
+            ? 'De browserscanner kon de bon niet uitlezen. Probeer opnieuw of vul de gegevens zelf in.'
+            : 'De scanner antwoordt niet. Probeer opnieuw of vul de gegevens zelf in.';
         }
       }
       return;
@@ -3931,6 +3954,9 @@ function openModal(id) {
     if (account) document.getElementById('cashAccountInput').value = account.id;
   }
   if(id === 'expenseModal') {
+    if (browserReceiptScanner) {
+      loadBrowserReceiptScanner().then(module => module.warmBrowserReceiptScanner()).catch(() => {});
+    }
     const splitSec = document.getElementById("splitSection");
     const toggleBtn = document.getElementById("toggleSplitBtn");
     splitSec.style.display = "none";
