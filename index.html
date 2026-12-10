@@ -97,16 +97,36 @@
 
     .selection-actions-bar {
       margin-top: 12px;
-      padding: 12px 14px;
-      background: var(--surface-subtle);
+      padding: 14px;
+      background: var(--card-solid);
       border: 1px solid var(--line);
-      border-radius: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: grid;
+      gap: 12px;
     }
+    .selection-actions-bar.is-idle { display:flex; background:var(--surface-subtle); box-shadow:none; }
+    .selection-summary {
+      display:flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+    }
+    .selection-summary-label { display:block; font-size:12px; color:var(--muted); }
+    .selection-summary-total { font-size:22px; font-weight:750; font-variant-numeric:tabular-nums; }
+    .selection-controls { display:flex; gap:6px; flex-wrap:wrap; }
+    .selection-controls button { background:var(--surface-subtle); color:var(--text); }
+    .selection-actions-bar .payment-qr-actions { padding-top:10px; border-top:1px solid var(--line); }
+    .selection-primary { margin-inline-start:auto; }
+    @media (prefers-reduced-motion:no-preference) {
+      .selection-actions-bar.is-entering { animation: selection-appear .24s cubic-bezier(.2,.8,.25,1) both; }
+      .selection-summary-total.is-updating { animation: selection-total .22s ease-out both; }
+      .selection-actions-bar button { transition:transform .16s ease, background-color .16s ease; }
+      .selection-actions-bar button:active { transform:scale(.97); }
+    }
+    @keyframes selection-appear { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes selection-total { from { opacity:.65; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
 
     .history-section-label {
       margin: 4px 0 8px;
@@ -339,7 +359,9 @@
     .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
     .row > div { min-width:0; }
     .row input, .row select { min-width:0; max-width:100%; }
-    input[type="date"] { min-width:0; max-width:100%; -webkit-min-logical-width:0; }
+    input[type="date"] { display:block; box-sizing:border-box; width:100%; min-width:0; max-width:100%; -webkit-min-logical-width:0; }
+    #expenseForm input[type="date"] { appearance:none; -webkit-appearance:none; }
+    #expenseForm input[type="date"]::-webkit-date-and-time-value { min-width:0; min-height:1.2em; text-align:left; }
     .full { width: 100%; margin-top: 16px; }
 
     .accounts-container { max-height: 420px; overflow-y: auto; }
@@ -627,8 +649,10 @@
       .expense-category-row { padding:14px 14px 6px; color:var(--muted); font-size:12px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; background:var(--surface-subtle); }
       th, td { padding: 10px 8px; font-size: 13px; }
       .row { grid-template-columns: 1fr; gap: 0; }
-      .selection-actions-bar { flex-direction: column; gap: 10px; align-items: stretch; text-align: center; }
-      .selection-actions-bar button { width: 100%; }
+      .selection-summary { align-items:flex-start; flex-direction:column; }
+      .selection-actions-bar .payment-qr-actions > button, .selection-actions-bar.is-idle > button { flex:1 1 100%; }
+      .selection-primary { margin-inline-start:0; }
+      #expenseDetails .row { grid-template-columns:minmax(0, 1fr); }
       .history-row { gap: 8px; }
       .history-person, .history-settlement-title { font-size: 15px; }
       .history-amount { font-size: 15px; }
@@ -941,6 +965,7 @@
     <div class="modal-head"><h2>Nieuwe kost</h2><button class="close" onclick="closeModal('expenseModal')">×</button></div>
     <form id="expenseForm">
       <label>Kassaticket (optioneel)</label>
+      <p id="receiptAiTrialNotice" class="muted" hidden></p>
       <div class="receipt-source-actions">
         <label>Uploaden<input id="receiptInput" type="file" accept="image/*" onchange="previewReceipt(this)"></label>
       </div>
@@ -953,10 +978,11 @@
         <div id="receiptScanSpinner" class="spinner" aria-hidden="true" hidden></div>
         <span id="receiptScanStatus" role="status"></span>
       </div>
-      <div id="receiptSummary" class="receipt-summary" aria-label="Herkende kostgegevens" hidden>
+      <div id="receiptSummary" class="receipt-summary" aria-label="Voorbeeld van kostgegevens" hidden>
         <div data-field="description" hidden><span aria-hidden="true">🏪</span> Winkel: <strong></strong></div>
         <div data-field="amount" hidden><span aria-hidden="true">💶</span> Bedrag: <strong></strong></div>
         <div data-field="date" hidden><span aria-hidden="true">📅</span> Datum: <strong></strong></div>
+        <small id="receiptSummaryLegend" class="muted" hidden>* Zelf ingevuld of aangepast</small>
       </div>
 
       <details id="expenseDetails" class="expense-details">
@@ -1151,7 +1177,7 @@ let appToastTimer = null;
 let accountTypeAnimationTimer = null;
 let receiptPreviewUrl = "";
 let receiptOcrLibrary;
-let receiptScanQueue = Promise.resolve();
+let activeReceiptScan;
 const receiptManualFields = new Set();
 const receiptAutofills = new Map();
 let cashBalanceHidden = false;
@@ -1833,7 +1859,7 @@ document.getElementById("expenseForm").addEventListener("input", event => {
   if (["description", "amount", "date"].includes(event.target.id)) {
     receiptManualFields.add(event.target.id);
     receiptAutofills.delete(event.target.id);
-    updateReceiptSummary(event.target.id);
+    updateReceiptSummary();
   }
 });
 document.getElementById("expenseForm").addEventListener("invalid", event => {
@@ -1841,29 +1867,28 @@ document.getElementById("expenseForm").addEventListener("invalid", event => {
   if (details.contains(event.target)) details.open = true;
 }, true);
 
-function updateReceiptSummary(id, show = false) {
+function updateReceiptSummary() {
   const summary = document.getElementById("receiptSummary");
-  const row = summary.querySelector(`[data-field="${id}"]`);
-  if (!show && row.hidden) return;
-  const value = document.getElementById(id).value;
-  let displayValue = value;
-  if (value && id === "amount") {
-    displayValue = Number(value).toLocaleString("nl-BE", { style: "currency", currency: "EUR" });
-  } else if (value && id === "date") {
-    displayValue = value.split("-").reverse().join("/");
+  let hasVisibleValue = false;
+  let hasManualValue = false;
+  for (const row of summary.querySelectorAll('[data-field]')) {
+    const id = row.dataset.field;
+    const manual = receiptManualFields.has(id);
+    const value = document.getElementById(id).value.trim();
+    row.hidden = !value || (!manual && !receiptAutofills.has(id));
+    if (row.hidden) {
+      row.querySelector("strong").textContent = '';
+      continue;
+    }
+    let displayValue = value;
+    if (id === "amount") displayValue = euro(Number(value));
+    if (id === "date") displayValue = value.split("-").reverse().join("/");
+    row.querySelector("strong").textContent = manual ? `${displayValue} *` : displayValue;
+    hasVisibleValue = true;
+    hasManualValue ||= manual;
   }
-  row.querySelector("strong").textContent = displayValue || "Niet ingevuld";
-  row.hidden = false;
-  summary.hidden = false;
-}
-
-function clearReceiptSummary() {
-  const summary = document.getElementById("receiptSummary");
-  summary.hidden = true;
-  for (const row of summary.children) {
-    row.hidden = true;
-    row.querySelector("strong").textContent = "";
-  }
+  summary.hidden = !hasVisibleValue;
+  document.getElementById('receiptSummaryLegend').hidden = !hasManualValue;
 }
 
 function loadReceiptOcr() {
@@ -2023,26 +2048,93 @@ function restoreReceiptAutofills() {
   receiptAutofills.clear();
 }
 
+const localReceiptEngine = window.location.origin === 'http://127.0.0.1:8787' && document.documentElement.dataset.receiptEngine;
+if (localReceiptEngine) {
+  const notice = document.getElementById('receiptAiTrialNotice');
+  notice.hidden = false;
+  notice.textContent = localReceiptEngine === 'PaddleOCR'
+    ? 'Proefversie: PaddleOCR leest de foto op je computer uit.'
+    : 'Proefversie: je foto wordt voor herkenning naar Google Document AI gestuurd.';
+}
+
+function fillReceiptFields(fields) {
+  const filled = [];
+  const labels = { description: 'winkel', amount: 'totaalbedrag', date: 'datum' };
+  for (const [id, label] of Object.entries(labels)) {
+    const value = fields[id];
+    const field = document.getElementById(id);
+    if (!value || receiptManualFields.has(id) || (id !== 'date' && field.value)) continue;
+    if (!receiptAutofills.has(id)) receiptAutofills.set(id, field.value);
+    field.value = id === 'description' ? preferredReceiptName(value) : value;
+    filled.push(label);
+  }
+  updateReceiptSummary();
+  return filled;
+}
+
 async function scanReceipt(file, url) {
   const status = document.getElementById("receiptScanStatus");
   if (url !== receiptPreviewUrl) return;
+  const request = new AbortController();
+  activeReceiptScan = request;
   let worker;
+  const timeout = setTimeout(() => {
+    request.abort();
+    if (url !== receiptPreviewUrl) return;
+    status.textContent = 'De scan duurde te lang. Vul de ontbrekende gegevens zelf in of probeer opnieuw.';
+    document.getElementById('receiptScanSpinner').hidden = true;
+  }, 19500);
+  const stopWorker = () => {
+    if (worker) {
+      worker.terminate().catch(() => {});
+      worker = undefined;
+    }
+  };
+  request.signal.addEventListener('abort', stopWorker, { once: true });
   try {
+    if (localReceiptEngine) {
+      const date = document.getElementById('date');
+      if (!receiptManualFields.has('date')) {
+        receiptAutofills.set('date', date.value);
+        date.value = '';
+      }
+      try {
+        const response = await fetch('/local-receipt-ai', {
+          method: 'POST',
+          headers: { 'Content-Type': file.type, 'X-PayNote-Receipt': '1' },
+          body: file,
+          signal: request.signal
+        });
+        const fields = await response.json();
+        if (request.signal.aborted || url !== receiptPreviewUrl) return;
+        if (!response.ok) {
+          status.textContent = fields.error || 'Dit ticket kon niet worden uitgelezen.';
+          return;
+        }
+        const filled = fillReceiptFields(fields);
+        status.textContent = filled.length
+          ? `${localReceiptEngine} vulde in: ${filled.join(', ')}. Controleer de ingevulde en lege velden.`
+          : 'Geen voldoende zekere gegevens gevonden. Vul de velden zelf in.';
+      } catch {
+        if (!request.signal.aborted && url === receiptPreviewUrl) {
+          status.textContent = 'De lokale scanner antwoordt niet. Probeer opnieuw of vul de gegevens zelf in.';
+        }
+      }
+      return;
+    }
     const ocr = await loadReceiptOcr();
-    if (url !== receiptPreviewUrl) return;
+    if (request.signal.aborted || url !== receiptPreviewUrl) return;
     worker = await ocr.createWorker(["nld", "fra", "eng"]);
-    if (url !== receiptPreviewUrl) return;
+    if (request.signal.aborted || url !== receiptPreviewUrl) return;
     const { data } = await worker.recognize(file, { rotateAuto: true });
-    if (url !== receiptPreviewUrl) return;
+    if (request.signal.aborted || url !== receiptPreviewUrl) return;
 
-    const filled = [];
-    const labels = { description: "winkel", amount: "totaalbedrag", date: "datum" };
     let { fields, amountCurrencyMismatch, amountUncertain, futureDateFound } = parseReceiptText(data.text);
     if (!fields.amount && !amountCurrencyMismatch && !receiptManualFields.has("amount")) {
       try {
         const preview = document.getElementById("receiptPreviewImage");
         await preview.decode();
-        if (url !== receiptPreviewUrl) return;
+        if (request.signal.aborted || url !== receiptPreviewUrl) return;
         const top = Math.floor(preview.naturalHeight * 0.55);
         const height = preview.naturalHeight - top;
         const left = Math.floor(preview.naturalWidth * 0.08);
@@ -2064,13 +2156,13 @@ async function scanReceipt(file, url) {
         // Keep the values found in the first pass.
       }
     }
-    if (url !== receiptPreviewUrl) return;
+    if (request.signal.aborted || url !== receiptPreviewUrl) return;
     if (!fields.description) {
       // A separate pass over the header can pick up text in a stylized logo.
       try {
         const preview = document.getElementById("receiptPreviewImage");
         await preview.decode();
-        if (url === receiptPreviewUrl) {
+        if (!request.signal.aborted && url === receiptPreviewUrl) {
           const canvas = document.createElement("canvas");
           const cropHeight = Math.ceil(preview.naturalHeight * 0.25);
           canvas.width = Math.min(preview.naturalWidth, 1600);
@@ -2078,7 +2170,7 @@ async function scanReceipt(file, url) {
           const context = canvas.getContext("2d");
           await worker.setParameters({ tessedit_pageseg_mode: "11" });
           for (const filter of ["grayscale(1) contrast(1.5)", "grayscale(1) invert(1) contrast(1.5)"]) {
-            if (url !== receiptPreviewUrl) return;
+            if (request.signal.aborted || url !== receiptPreviewUrl) return;
             context.filter = filter;
             context.drawImage(preview, 0, 0, preview.naturalWidth, cropHeight, 0, 0, canvas.width, canvas.height);
             const { data: header } = await worker.recognize(canvas);
@@ -2091,15 +2183,8 @@ async function scanReceipt(file, url) {
         // The full-ticket results are still usable if the header scan fails.
       }
     }
-    if (url !== receiptPreviewUrl) return;
-    for (const [id, value] of Object.entries(fields)) {
-      const field = document.getElementById(id);
-      if (!value || receiptManualFields.has(id) || (id !== "date" && field.value)) continue;
-      receiptAutofills.set(id, field.value);
-      field.value = id === 'description' ? preferredReceiptName(value) : value;
-      updateReceiptSummary(id, true);
-      filled.push(labels[id]);
-    }
+    if (request.signal.aborted || url !== receiptPreviewUrl) return;
+    const filled = fillReceiptFields(fields);
     status.textContent = filled.length
       ? `Ingevuld: ${filled.join(", ")}. Controleer de gegevens vóór je opslaat.`
       : "Geen velden automatisch ingevuld. Je kunt de gegevens zelf invullen.";
@@ -2112,12 +2197,14 @@ async function scanReceipt(file, url) {
       status.textContent += " De datum op het ticket lijkt in de toekomst te liggen. Controleer het datumveld.";
     }
   } catch {
-    if (url === receiptPreviewUrl) {
+    if (!request.signal.aborted && url === receiptPreviewUrl) {
       status.textContent = "Het ticket kon niet automatisch worden uitgelezen. Je kunt de gegevens zelf invullen.";
     }
   } finally {
+    clearTimeout(timeout);
+    if (activeReceiptScan === request) activeReceiptScan = undefined;
     if (url === receiptPreviewUrl) document.getElementById("receiptScanSpinner").hidden = true;
-    if (worker) await worker.terminate().catch(() => {});
+    stopWorker();
   }
 }
 
@@ -2126,7 +2213,7 @@ function previewReceipt(input) {
   const preview = document.getElementById("receiptPreview");
   if (!file) return clearReceipt();
   restoreReceiptAutofills();
-  clearReceiptSummary();
+  updateReceiptSummary();
   if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
   receiptPreviewUrl = URL.createObjectURL(file);
   document.getElementById("receiptPreviewImage").src = receiptPreviewUrl;
@@ -2136,12 +2223,14 @@ function previewReceipt(input) {
   document.getElementById("receiptScanSpinner").hidden = false;
   status.textContent = "Kassaticket wordt uitgelezen…";
   const url = receiptPreviewUrl;
-  receiptScanQueue = receiptScanQueue.then(() => scanReceipt(file, url));
+  activeReceiptScan?.abort();
+  scanReceipt(file, url);
 }
 
 function clearReceipt() {
+  activeReceiptScan?.abort();
   restoreReceiptAutofills();
-  clearReceiptSummary();
+  updateReceiptSummary();
   if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
   receiptPreviewUrl = "";
   document.getElementById("receiptInput").value = "";
@@ -3119,6 +3208,8 @@ function clearAllSelections() {
 }
 
 function renderExpenses() {
+  const expensesList = document.getElementById('expenses');
+  const previousSelection = expensesList.querySelector('[data-selection-total]');
   const rows = getFilteredRows();
   const totalPages = Math.ceil(rows.length / itemsPerPage) || 1;
   if (currentPage > totalPages) currentPage = totalPages;
@@ -3218,8 +3309,8 @@ function renderExpenses() {
   });
   html += `<div class="mobile-expenses">${mobileHtml}</div>`;
 
-  if (selectedExpenses.size) {
-    const selectedRows = rows.filter(({ei, si}) => selectedExpenses.has(`${ei}-${si}`));
+  const selectedRows = rows.filter(({ei, si}) => selectedExpenses.has(`${ei}-${si}`));
+  if (selectedRows.length) {
     const total = selectedRows.reduce((n, {s}) => n + Number(s.amount), 0);
     const outgoing = activeTab === 'outgoing';
     const canDeleteAny = outgoing && selectedRows.some(({s}) => s.status === 'open');
@@ -3227,28 +3318,33 @@ function renderExpenses() {
     const processableCount = selectedRows.filter(row => canProcessExpenseRow(row, action)).length;
 
     html += `
-      <div class="selection-actions-bar">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span class="muted" style="font-size:13px"><b>${selectedExpenses.size}</b> van <b>${selectableRows.length}</b> geselecteerd · <b>${euro(total)}</b></span>
-          ${!allTotalSelected ? `<button class="small secondary" onclick="selectAllTotalExpenses()">Selecteer alle ${selectableRows.length} kosten</button>` : ''}
-          <button class="small secondary" onclick="clearAllSelections()">Deselecteer alles</button>
+      <div class="selection-actions-bar ${previousSelection ? '' : 'is-entering'}">
+        <div class="selection-summary">
+          <div aria-live="polite">
+            <span class="selection-summary-label">${selectedRows.length} van ${selectableRows.length} geselecteerd</span>
+            <div class="selection-summary-total ${previousSelection && previousSelection.dataset.selectionTotal !== String(total) ? 'is-updating' : ''}" data-selection-total="${total}">${euro(total)}</div>
+          </div>
+          <div class="selection-controls">
+            ${!allTotalSelected ? '<button class="small secondary" type="button" onclick="selectAllTotalExpenses()">Selecteer alles</button>' : ''}
+            <button class="small secondary" type="button" onclick="clearAllSelections()">Wis selectie</button>
+          </div>
         </div>
         <div class="payment-qr-actions">
           ${canDeleteAny ? `<button class="small danger" onclick="deleteSelectedExpenses()">🗑️ Verwijderen</button>` : ''}
           ${!outgoing ? '<button id="paymentQrButton" class="small secondary" type="button" onclick="openPaymentQr(this)" hidden>Betalen via QR</button>' : ''}
-          ${processableCount ? `<button class="small ${outgoing ? 'success' : ''}" onclick="processGroupAction('${action}')">
+          ${processableCount ? `<button class="small selection-primary ${outgoing ? 'success' : ''}" type="button" onclick="processGroupAction('${action}')">
             ${outgoing ? '✓ Ontvangst bevestigen' : 'Markeer als betaald'}${processableCount < selectedRows.length ? ` (${processableCount})` : ''}
           </button>` : ''}
         </div>
       </div>`;
-  } else {
+  } else if (selectableRows.length) {
     html += `
-      <div class="selection-actions-bar" style="justify-content: flex-start;">
-        ${selectableRows.length ? `<button class="small secondary" onclick="selectAllTotalExpenses()">☑ Selecteer alle ${selectableRows.length} kosten (alle pagina's)</button>` : ''}
+      <div class="selection-actions-bar is-idle">
+        <button class="small secondary" type="button" onclick="selectAllTotalExpenses()">Selecteer alle ${selectableRows.length} kosten</button>
       </div>`;
   }
   
-  document.getElementById("expenses").innerHTML = html;
+  expensesList.innerHTML = html;
   const qrButton = document.getElementById('paymentQrButton');
   if (qrButton) checkPaymentQrAvailability(qrButton);
 }
@@ -3537,10 +3633,48 @@ async function deleteSelectedExpenses() {
   }
 }
 
+function preparePaymentTotalCopy(total) {
+  const amount = total.toLocaleString('nl-BE', { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let finish;
+  const data = new Promise((resolve, reject) => {
+    finish = success => {
+      if (success) resolve(new Blob([amount], { type: 'text/plain' }));
+      else reject(new Error('Betaling niet gemarkeerd'));
+    };
+  });
+  data.catch(() => {});
+  let write = Promise.resolve(false);
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
+      // Start during the tap so Safari keeps clipboard permission while the update runs.
+      write = navigator.clipboard.write([new ClipboardItem({ 'text/plain': data })]).then(() => true, () => false);
+    }
+  } catch {
+    // Older browsers can still try writing the text after the update.
+  }
+  return async success => {
+    finish(success);
+    if (!success) return false;
+    if (await write) return true;
+    try {
+      if (!navigator.clipboard?.writeText) return false;
+      await navigator.clipboard.writeText(amount);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+}
+
+let processingExpenseSelection = false;
 async function processGroupAction(actionType) {
+  if (processingExpenseSelection) return;
   const rows = getFilteredRows().filter(row =>
     selectedExpenses.has(`${row.ei}-${row.si}`) && canProcessExpenseRow(row, actionType));
   if (!rows.length) return;
+  const total = rows.reduce((cents, { s }) => cents + Math.round(Number(s.amount) * 100), 0) / 100;
+  const copy = actionType === 'pay' ? preparePaymentTotalCopy(total) : null;
+  processingExpenseSelection = true;
   const currentGroupId = Date.now().toString();
   const dateToday = today();
   
@@ -3573,14 +3707,19 @@ async function processGroupAction(actionType) {
       }
     }
   } catch (err) {
+    if (copy) copy(false);
     showAppError(actionType === 'pay' ? "Markeren als betaald" : "Bevestigen van de ontvangst", err);
     await loadData(false);
     return;
+  } finally {
+    processingExpenseSelection = false;
   }
   
   selectedExpenses.clear();
-  await loadData(false);
-  showSuccessToast(actionType === 'pay' ? 'Betaling in verwerking' : 'Betaling bevestigd');
+  const [copied] = await Promise.all([copy ? copy(true) : false, loadData(false)]);
+  showSuccessToast(actionType === 'pay'
+    ? copied ? 'In verwerking · bedrag gekopieerd' : 'In verwerking · bedrag niet gekopieerd'
+    : 'Betaling bevestigd');
 }
 
 function renderHistory() {
@@ -4122,6 +4261,7 @@ document.getElementById("expenseForm").addEventListener("submit", async e => {
     document.getElementById("expenseDetails").open = false;
     receiptManualFields.clear();
     document.getElementById("date").value = today();
+    updateReceiptSummary();
     await loadData(false);
     showSuccessToast('Kost toegevoegd');
   } catch (err) {
