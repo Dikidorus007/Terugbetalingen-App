@@ -1,0 +1,59 @@
+name: Build PayNote browser scanner
+on:
+  push:
+    branches: [paynote-ocr-browser-build]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build scanner with verified PaddleOCR models
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm exec --yes --package pnpm@11.25.0 -- pnpm install --frozen-lockfile
+          mkdir -p .paddle-browser-models
+          model_base=https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0
+          cd .paddle-browser-models
+          for model in PP-OCRv5_mobile_det latin_PP-OCRv5_mobile_rec; do
+            curl --fail --silent --show-error --location --retry 3 "$model_base/${model}_onnx_infer.tar" -o "$model.tar"
+          done
+          sha256sum --check <<'CHECKSUMS'
+          781056046c9ed77a15c94681605db6a0f62317c2e9cce6931c71da2478d4bc30  PP-OCRv5_mobile_det.tar
+          0fd8634124d871d25492311da077517ba3b4277ea67a0dec9e46ce537978c7cb  latin_PP-OCRv5_mobile_rec.tar
+          CHECKSUMS
+          cd ..
+          node build-receipt-scanner.mjs
+      - name: Include dependency licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p paddle-scanner-v1/licenses
+          cd paddle-scanner-v1/licenses
+          base=https://raw.githubusercontent.com
+          curl -fsSL --retry 3 "$base/PaddlePaddle/PaddleOCR/main/LICENSE" -o PaddleOCR.txt
+          curl -fsSL --retry 3 "$base/microsoft/onnxruntime/v1.24.3/LICENSE" -o ONNX-Runtime.txt
+          curl -fsSL --retry 3 "$base/microsoft/onnxruntime/v1.24.3/ThirdPartyNotices.txt" -o ONNX-ThirdPartyNotices.txt
+          curl -fsSL --retry 3 "$base/opencv/opencv/4.10.0/LICENSE" -o OpenCV.txt
+          cp ../../node_modules/.pnpm/js-yaml@*/node_modules/js-yaml/LICENSE js-yaml.txt
+          cp ../../node_modules/.pnpm/clipper-lib@*/node_modules/clipper-lib/README* .
+      - name: Prepare release commit for verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          git switch --detach origin/main
+          git show "$GITHUB_SHA:release-app.patch" | git apply --index
+          git restore --source "$GITHUB_SHA" --worktree -- .gitignore build-receipt-scanner.mjs package.json pnpm-lock.yaml pnpm-workspace.yaml receipt-paddle-browser.mjs receipt-paddle-fields.mjs receipt-paddle-browser-local.md vite.config.mjs
+          touch .nojekyll
+          git add .nojekyll .gitignore build-receipt-scanner.mjs package.json pnpm-lock.yaml pnpm-workspace.yaml receipt-paddle-browser.mjs receipt-paddle-fields.mjs receipt-paddle-browser-local.md vite.config.mjs paddle-scanner-v1
+          git diff --cached --check -- . ':!paddle-scanner-v1'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publiceer PaddleOCR.js in PayNote'
+          git push origin HEAD:refs/heads/paynote-ocr-browser-release
