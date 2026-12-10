@@ -1,4 +1,4 @@
-const CACHE_NAME = "paynote-shell-v33";
+const CACHE_NAME = "paynote-shell-v35";
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./favicon.ico", "./paynote-logo.png"];
 
 self.addEventListener("install", event => {
